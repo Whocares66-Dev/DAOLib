@@ -31,12 +31,11 @@
 //   Seen in play 2026-10-30: the Audio tab's music volume and its sound effects' checkbox set so,
 //   the screen's slider and box following; the game put both back after Cancel and kept them after
 //   OK, as a player's would be.
-// The buttons under unnamed clips are pressed through gui::Press, which finds their parent.
-#include "dao/ClientExoApp.h"
+// The buttons under unnamed clips are pressed through gui::Press, which finds their parent, and
+// Escape's menu is opened and its Options button pressed through dao/MainMenu.h.
 #include "dao/Frame.h"
-#include "dao/GameModes.h"
 #include "dao/Gui.h"
-#include "dao/Messages.h"
+#include "dao/MainMenu.h"
 #include "dao/Options.h"
 #include "dao/OptionsDetail.h"
 #include "dao/StartMenu.h"
@@ -60,7 +59,6 @@ namespace
 
 constexpr std::wstring_view kScreen = L"Options";
 constexpr std::wstring_view kStartMenu = L"StartMenu";
-constexpr std::wstring_view kEscapeMenu = L"MainMenu";
 constexpr std::string_view kTabs = "_level0.OptionTabsGroup_mc.";
 
 // A tab's button, its number in the movie (OPTION_GROUP_*) and its label's string (Localization.as).
@@ -101,7 +99,7 @@ void FinishOpening()
         g_escapeAsked.reset();
         return;
     }
-    if (Shown(kEscapeMenu) && gui::Press(kEscapeMenu, "Options_mc"))
+    if (mainmenu::Choose(mainmenu::Entry::Options) == mainmenu::Result::Chosen)
     {
         g_escapeAsked.reset();
     }
@@ -279,16 +277,12 @@ Refusal Open()
         return startmenu::Choose(startmenu::Entry::Options) == startmenu::Result::Chosen ? Refusal::None
                                                                                          : Refusal::NotShown;
     }
-    if (Shown(kEscapeMenu))
+    if (mainmenu::Shown())
     {
-        return gui::Press(kEscapeMenu, "Options_mc") ? Refusal::None : Refusal::NotShown;
+        return mainmenu::Choose(mainmenu::Entry::Options) == mainmenu::Result::Chosen ? Refusal::None
+                                                                                      : Refusal::NotShown;
     }
-    const auto mode = CClientExoApp::CurrentMode();
-    if (mode != GameMode::Explore && mode != GameMode::Combat)
-    {
-        return Refusal::NotShown;
-    }
-    if (!messages::SendBinding(L"ToggleFullScreenGUIMessage MainMenu"))
+    if (!mainmenu::Open())
     {
         return Refusal::NotShown;
     }

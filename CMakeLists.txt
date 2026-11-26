@@ -343,6 +343,7 @@ add_library(
     src/dao/Tutorials.cpp
     src/dao/AreaMap.cpp
     src/dao/Inventory.cpp
+    src/dao/MainMenu.cpp
     src/dao/Frame.cpp
     src/dao/Camera.cpp
     src/dao/Clock.cpp
