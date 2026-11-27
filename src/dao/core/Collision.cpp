@@ -1235,7 +1235,23 @@ bool Overlaps(const Capsule &capsule, Kind kind, const Point &dimensions, float 
     }
 }
 
-bool Overlaps(const StaticPhysics &physics, const Capsule &capsule, std::uint32_t mask)
+namespace
+{
+
+// Whether some triangle of a placed mesh meets a box of the level, along its axes.
+bool MeshMeetsBox(const TriangleMesh &mesh, const Pose &pose, const Point &centre, const Point &halfExtents)
+{
+    return std::ranges::any_of(mesh.triangles, [&](const std::array<std::uint32_t, 3> &indices) {
+        return indices[0] < mesh.points.size() && indices[1] < mesh.points.size() && indices[2] < mesh.points.size() &&
+               core::Overlaps(Triangle{Apply(pose, mesh.points[indices[0]]), Apply(pose, mesh.points[indices[1]]),
+                                       Apply(pose, mesh.points[indices[2]])},
+                              centre, halfExtents);
+    });
+}
+
+// Whether a level's shape a mask meets is met: a mesh by `meshMet(mesh, pose)`, any other kind by the capsule.
+template <class MeshMet>
+bool AnyShapeMet(const StaticPhysics &physics, const Capsule &capsule, std::uint32_t mask, MeshMet meshMet)
 {
     for (const auto &actor : physics.actors)
     {
@@ -1248,7 +1264,7 @@ bool Overlaps(const StaticPhysics &physics, const Capsule &capsule, std::uint32_
             const Pose pose = Compose(actor.globalPose, shape.localPose);
             const bool met = shape.kind == Kind::Mesh
                                  ? shape.mesh >= 0 && static_cast<std::size_t>(shape.mesh) < physics.meshes.size() &&
-                                       MeshOverlaps(capsule, physics.meshes[static_cast<std::size_t>(shape.mesh)], pose)
+                                       meshMet(physics.meshes[static_cast<std::size_t>(shape.mesh)], pose)
                                  : Overlaps(capsule, shape.kind, shape.dimensions, shape.radius, shape.height, pose);
             if (met)
             {
@@ -1257,6 +1273,35 @@ bool Overlaps(const StaticPhysics &physics, const Capsule &capsule, std::uint32_
         }
     }
     return false;
+}
+
+} // namespace
+
+// The capsule query's mesh test (DAOLib #345, Paragon #551; read 2026-11-27 by lib-agent, the call identified
+// by the DAODecomp byte-matched build): PhysicsScene::OverlapCapsule (0x0082EC20) asks
+// NxScene::overlapCapsuleShapes with accurateCollision 1 (`push 1` at 0x0082EDB3), so PhysX's report takes a
+// mesh by its triangles [I for PhysX's inside]. It then counts a reported shape of type 6 (NX_SHAPE_MESH) only
+// where the shape's slot +0xAC, NxTriangleMeshShape::overlapAABBTriangles with flags 3 (world space, first
+// contact), finds a triangle in a box (0x0082EF16-0x0082EF3C). The box is made before the loop
+// (0x0082EDE5-0x0082EEC9): centre (p0 + p1) / 2 (0x004D47E0, times one over 2.0), half sizes (radius, radius, p1.z -
+// p0.z), so it reaches p1.z - p0.z above and below the centre where the capsule reaches half that plus the radius. A
+// squat capsule's lower cap can touch a floor its box does not reach. PhysicsScene::OverlapSphere (0x0082E980) has no
+// such second test: OverlapsSphere is PhysX's answer alone.
+bool Overlaps(const StaticPhysics &physics, const Capsule &capsule, std::uint32_t mask)
+{
+    const Point centre{(capsule.p0[0] + capsule.p1[0]) * 0.5F, (capsule.p0[1] + capsule.p1[1]) * 0.5F,
+                       (capsule.p0[2] + capsule.p1[2]) * 0.5F};
+    const Point half{capsule.radius, capsule.radius, capsule.p1[2] - capsule.p0[2]};
+    return AnyShapeMet(physics, capsule, mask, [&](const TriangleMesh &mesh, const Pose &pose) {
+        return MeshOverlaps(capsule, mesh, pose) && MeshMeetsBox(mesh, pose, centre, half);
+    });
+}
+
+bool OverlapsSphere(const StaticPhysics &physics, const Point &centre, float radius, std::uint32_t mask)
+{
+    const Capsule sphere = SphereAt(centre, radius);
+    return AnyShapeMet(physics, sphere, mask,
+                       [&](const TriangleMesh &mesh, const Pose &pose) { return MeshOverlaps(sphere, mesh, pose); });
 }
 
 bool Overlaps(std::span<const Shape> shapes, const Pose &placed, const Capsule &capsule, std::uint32_t mask)

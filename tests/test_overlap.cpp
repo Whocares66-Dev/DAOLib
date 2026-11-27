@@ -211,6 +211,49 @@ TEST_CASE("a level's shapes overlap a capsule by their bits0 and the query's mas
                                     collision::kPlacementMask));
 }
 
+TEST_CASE("a level's mesh counts for a capsule only where the engine's box between its caps meets a triangle too",
+          "[overlap]")
+{
+    collision::StaticPhysics physics;
+    collision::TriangleMesh floor;
+    floor.points = {{-10, -10, 1}, {10, -10, 1}, {10, 10, 1}, {-10, 10, 1}};
+    floor.triangles = {{0, 1, 2}, {0, 2, 3}};
+    physics.meshes.push_back(floor);
+    collision::Actor ground;
+    collision::StaticShape mesh;
+    mesh.kind = collision::Kind::Mesh;
+    mesh.mesh = 0;
+    mesh.groupsMask = {0x82002020, 0, 0, 0};
+    ground.shapes.push_back(mesh);
+    physics.actors.push_back(ground);
+
+    // A squat capsule, its caps' centres 0.2 apart, radius 0.4, centred 1.3 over the ground's origin: its lower cap
+    // reaches 0.8, under the floor at 1, but the box reaches 0.2 below the centre, to 1.1, and meets no triangle.
+    const Capsule squat = collision::CreatureCapsule({0, 0, 0}, 0.4F, 0.2F, 1.3F);
+    CHECK(dao::core::Overlaps(squat, Triangle{{-10, -10, 1}, {10, -10, 1}, {10, 10, 1}}));
+    CHECK_FALSE(collision::Overlaps(physics, squat, collision::kPlacementMask));
+    // Lower, the box reaches 0.95 and the floor counts.
+    CHECK(collision::Overlaps(physics, collision::CreatureCapsule({0, 0, 0}, 0.4F, 0.2F, 1.15F),
+                              collision::kPlacementMask));
+    // The sphere query has no box: a sphere just through the floor overlaps it, and as a capsule of no length,
+    // whose box is flat, it does not.
+    CHECK(collision::OverlapsSphere(physics, {0, 0, 1.2F}, 0.25F, collision::kPlacementMask));
+    CHECK_FALSE(collision::OverlapsSphere(physics, {0, 0, 1.3F}, 0.25F, collision::kPlacementMask));
+    CHECK_FALSE(collision::Overlaps(physics, collision::SphereAt({0, 0, 1.2F}, 0.25F), collision::kPlacementMask));
+}
+
+TEST_CASE("a triangle meets a box along the axes unless one of the thirteen axes parts them", "[overlap]")
+{
+    CHECK(dao::core::Overlaps(kFloor, {1, 1, 0.1F}, {0.2F, 0.2F, 0.2F}));       // the face through the box
+    CHECK_FALSE(dao::core::Overlaps(kFloor, {1, 1, 0.3F}, {0.2F, 0.2F, 0.2F})); // above it, by the normal
+    CHECK_FALSE(dao::core::Overlaps(kFloor, {5, 1, 0}, {0.5F, 0.5F, 0.5F}));    // beyond x = 4, by a box axis
+    CHECK_FALSE(dao::core::Overlaps(kFloor, {3, 3, 0}, {0.5F, 0.5F, 0.5F}));    // past the long edge, by a cross
+    CHECK(dao::core::Overlaps(kFloor, {2, 2, 0}, {0.05F, 0.05F, 0.05F}));       // on the long edge
+    CHECK(dao::core::Overlaps(kFloor, {1, 1, 0}, {10, 10, 10}));                // the triangle inside the box
+    CHECK(dao::core::Overlaps(kFloor, {1, 1, 0}, {0.2F, 0.2F, 0}));             // a flat box in its plane
+    CHECK_FALSE(dao::core::Overlaps(kFloor, {1, 1, 0}, {0.2F, 0.2F, -0.1F}));   // a negative size: empty
+}
+
 TEST_CASE("a placeable's shapes overlap a capsule where it stands, turned, by their masks", "[overlap]")
 {
     collision::Shape crate;

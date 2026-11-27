@@ -602,6 +602,44 @@ bool Overlaps(const Capsule &capsule, const Point &halfExtents)
     return SegmentToBox(capsule.p0, capsule.p1, halfExtents).squared <= capsule.radius * capsule.radius;
 }
 
+// The separating axis test of a triangle and a box (Akenine-Moller's): they are apart only if some
+// axis parts them, and the axes to try are the box's three, the triangle's normal and the nine
+// crosses of a box axis with a triangle edge. Touching counts as meeting.
+bool Overlaps(const Triangle &triangle, const Point &centre, const Point &halfExtents)
+{
+    if (halfExtents[0] < 0 || halfExtents[1] < 0 || halfExtents[2] < 0)
+    {
+        return false;
+    }
+    const std::array<Point, 3> v{Minus(triangle.a, centre), Minus(triangle.b, centre), Minus(triangle.c, centre)};
+    // Whether the triangle's span along an axis misses the box's.
+    const auto parts = [&](const Point &axis) {
+        const float p0 = Dot(v[0], axis);
+        const float p1 = Dot(v[1], axis);
+        const float p2 = Dot(v[2], axis);
+        const float reach = (halfExtents[0] * std::abs(axis[0])) + (halfExtents[1] * std::abs(axis[1])) +
+                            (halfExtents[2] * std::abs(axis[2]));
+        return std::min({p0, p1, p2}) > reach || std::max({p0, p1, p2}) < -reach;
+    };
+    const std::array<Point, 3> boxAxes{Point{1, 0, 0}, Point{0, 1, 0}, Point{0, 0, 1}};
+    const std::array<Point, 3> edges{Minus(v[1], v[0]), Minus(v[2], v[1]), Minus(v[0], v[2])};
+    if (std::ranges::any_of(boxAxes, parts) || parts(Cross(edges[0], edges[1])))
+    {
+        return false;
+    }
+    for (const Point &axis : boxAxes)
+    {
+        for (const Point &edge : edges)
+        {
+            if (parts(Cross(axis, edge)))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 std::optional<SweepHit> Sweep(const Capsule &capsule, const Point &motion, const Triangle &triangle)
 {
     // Cheap first: a triangle outside the swept capsule's bounds is never touched.

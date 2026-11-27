@@ -52,6 +52,11 @@ bool Overlaps(const Capsule &capsule, const Capsule &other);
 // The box is solid: a capsule wholly inside it overlaps it. Move the capsule into the box's space first.
 bool Overlaps(const Capsule &capsule, const Point &halfExtents);
 
+// Returns whether a triangle shares a point with a solid box along the axes.
+// @param centre the box's centre
+// @param halfExtents its half sizes; a negative one makes an empty box, which meets nothing
+bool Overlaps(const Triangle &triangle, const Point &centre, const Point &halfExtents);
+
 // Where a capsule swept along a move first touches a shape (the engine's PhysicsScene::SweepCapsule, DAOLib #238).
 struct SweepHit
 {

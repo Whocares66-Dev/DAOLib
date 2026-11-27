@@ -230,8 +230,7 @@ Pose PoseOf(const std::array<float, 4> &rotation, const Point &position);
 // @param centreAbove how far above the feet the capsule's centre is (the creature's +0x784)
 Capsule CreatureCapsule(const Point &feet, float radius, float height, float centreAbove);
 
-// Returns a sphere as the overlap and sweep functions take it: a capsule of no length. The camera's
-// clearance test asks Overlaps with SphereAt(place, 0.25) and mask 0x1024, and is clear when nothing is met.
+// Returns a sphere as the overlap and sweep functions take it: a capsule of no length.
 Capsule SphereAt(const Point &centre, float radius);
 
 // Returns whether a capsule shares a point with a solid sphere, box or capsule placed by a pose.
@@ -240,11 +239,17 @@ Capsule SphereAt(const Point &centre, float radius);
 // @return false for a mesh or a convex shape, which Overlaps over the level takes by its triangles
 bool Overlaps(const Capsule &capsule, Kind kind, const Point &dimensions, float radius, float height, const Pose &pose);
 
-// Returns whether a capsule overlaps a level's static shapes that a mask meets, as the engine's overlap query asks.
+// Returns whether a capsule overlaps a level's static shapes that a mask meets, as the engine's capsule query asks.
 // @param mask the query's, kPlacementMask for SetPosition's
 //
-// A mesh shape is met by its triangles, so a capsule wholly inside a closed mesh does not overlap it.
+// A mesh shape counts only where a triangle touches the capsule and also meets the box the engine adds: centred
+// between the caps' centres, half sizes (radius, radius, p1.z - p0.z). A capsule wholly inside a closed mesh does
+// not overlap it.
 bool Overlaps(const StaticPhysics &physics, const Capsule &capsule, std::uint32_t mask);
+
+// Returns whether a sphere overlaps a level's static shapes that a mask meets, as the engine's sphere query asks.
+// The camera's clearance test asks it with a radius of 0.25 and mask 0x1024, and is clear when nothing is met.
+bool OverlapsSphere(const StaticPhysics &physics, const Point &centre, float radius, std::uint32_t mask);
 
 // Returns whether a capsule overlaps a placeable's shapes that a mask meets.
 // @param placed where the placeable stands and how it is turned (PoseOf its position and orientation)
