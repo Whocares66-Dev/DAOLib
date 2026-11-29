@@ -101,11 +101,14 @@ if(DAO_SANITIZE)
         add_compile_options(/fsanitize=address /Oy-)
         # vcpkg's spdlog, fmt and Catch2 are built without ASan, so the STL's
         # container annotations, on under /fsanitize=address, would differ
-        # between them and us: LNK2038 on annotate_string and annotate_vector.
-        # Microsoft's advice for linking such libraries is to turn them off.
+        # between them and us: LNK2038 on annotate_string and annotate_vector,
+        # and on annotate_optional from MSVC 14.51 on, which annotates
+        # std::optional too. Microsoft's advice for linking such libraries is
+        # to turn them off.
         add_compile_definitions(
             _DISABLE_STRING_ANNOTATION
             _DISABLE_VECTOR_ANNOTATION
+            _DISABLE_OPTIONAL_ANNOTATION
         )
         add_link_options(/INCREMENTAL:NO)
         string(
