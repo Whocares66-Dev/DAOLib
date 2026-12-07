@@ -42,6 +42,7 @@
 #include "dao/Messages.h"
 #include "dao/Options.h"
 #include "dao/OptionsDetail.h"
+#include "dao/StartMenu.h"
 #include "dao/String.h"
 #include "dao/Tlk.h"
 
@@ -330,7 +331,8 @@ Refusal Open()
     }
     if (Shown(kStartMenu))
     {
-        return Press(kStartMenu, "OptionsButton") ? Refusal::None : Refusal::NotShown;
+        return startmenu::Choose(startmenu::Entry::Options) == startmenu::Result::Chosen ? Refusal::None
+                                                                                         : Refusal::NotShown;
     }
     if (Shown(kEscapeMenu))
     {
