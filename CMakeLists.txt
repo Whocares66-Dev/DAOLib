@@ -338,6 +338,7 @@ add_library(
     src/dao/CharGen.cpp
     src/dao/StartMenu.cpp
     src/dao/Tutorials.cpp
+    src/dao/AreaMap.cpp
     src/dao/Frame.cpp
     src/dao/Camera.cpp
     src/dao/Clock.cpp
