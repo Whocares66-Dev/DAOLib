@@ -389,6 +389,18 @@ std::optional<Screen> CurrentFullScreen();
 // @return the movie; nullopt if the screen is not shown or has no movie
 std::optional<Movie> ScreenMovie(std::wstring_view screen);
 
+// Returns the path of the clip that holds a child of this name, found from _level0 down: for a
+// button under a clip the movie does not name, such as the Escape menu's.
+// @return the path, such as "_level0.Menu_mc.instance8"; nullopt when no clip within a few levels
+// holds it
+std::optional<std::string> FindParentOf(Movie &movie, std::string_view child);
+
+// Presses a shown screen's button by its name, wherever it sits in the movie, as a click does. A
+// disabled button takes no press.
+// @param button the button's clip, such as "Options_mc"
+// @return false, with nothing done, when the screen is not shown or has no such button
+bool Press(std::wstring_view screen, std::string_view button);
+
 // Calls an observer when a full-screen interface opens or closes, whatever opened it.
 // @param observer given the screen's name as CurrentFullScreen gives it, such as "Inventory" or
 // "Tactics", and true when it opened or false when it closed

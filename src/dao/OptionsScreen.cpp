@@ -31,10 +31,7 @@
 //   Seen in play 2026-10-30: the Audio tab's music volume and its sound effects' checkbox set so,
 //   the screen's slider and box following; the game put both back after Cancel and kept them after
 //   OK, as a player's would be.
-// A clip whose name is unknown is found by its children's names: a container's children are walked
-// by getInstanceAtDepth, as Eluvian's movie tool walks them, the designer's at depths from -16384
-// and the script's from 0. A button's own clip reads as "undefined" (its class's toString), so the
-// walk goes by containers and asks each for the button by name.
+// The buttons under unnamed clips are pressed through gui::Press, which finds their parent.
 #include "dao/ClientExoApp.h"
 #include "dao/Frame.h"
 #include "dao/GameModes.h"
@@ -51,7 +48,6 @@
 #include <charconv>
 #include <cmath>
 #include <cstdint>
-#include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -89,57 +85,6 @@ bool Shown(std::wstring_view name)
     return std::ranges::any_of(screens, [&](const gui::Screen &screen) { return screen.name == name; });
 }
 
-// The path of a clip that has a child of this name, found from _level0 down by containers; nothing if
-// none within a few levels.
-std::optional<std::string> FindParentOf(gui::Movie &movie, std::string_view child)
-{
-    constexpr int kPlacedFrom = -16384;
-    constexpr int kPlacedTo = -16000; // the designer's depths in these movies are well within
-    constexpr std::size_t kMostContainers = 400;
-    std::deque<std::string> containers{"_level0"};
-    for (std::size_t looked = 0; !containers.empty() && looked < kMostContainers; ++looked)
-    {
-        std::string container = std::move(containers.front());
-        containers.pop_front();
-        if (movie.IsAvailable((container + "." + std::string(child)).c_str()))
-        {
-            return container;
-        }
-        const std::string at = container + ".getInstanceAtDepth";
-        const auto add = [&](int depth) {
-            const gui::Value args[] = {gui::Value::Number(depth)};
-            const auto answer = movie.Call(at.c_str(), args);
-            if (answer && answer->type == gui::Value::Type::String && answer->text.starts_with("_level0."))
-            {
-                containers.push_back(answer->text);
-            }
-        };
-        for (int depth = kPlacedFrom; depth < kPlacedTo; ++depth)
-        {
-            add(depth);
-        }
-        const auto next = movie.Call((container + ".getNextHighestDepth").c_str());
-        const int highest = next && next->type == gui::Value::Type::Number ? static_cast<int>(next->number) : 0;
-        for (int depth = 0; depth < highest; ++depth)
-        {
-            add(depth);
-        }
-    }
-    return std::nullopt;
-}
-
-// Presses a screen's button by name, as a click does.
-bool Press(std::wstring_view screen, std::string_view button)
-{
-    auto movie = gui::ScreenMovie(screen);
-    if (!movie)
-    {
-        return false;
-    }
-    const auto parent = FindParentOf(*movie, button);
-    return parent && movie->Invoke((*parent + "." + std::string(button) + ".SimulateButtonPush").c_str());
-}
-
 // Escape's menu asked for and its Options button not yet pressed: the frame it was asked on.
 std::optional<std::uint64_t> g_escapeAsked;
 
@@ -156,7 +101,7 @@ void FinishOpening()
         g_escapeAsked.reset();
         return;
     }
-    if (Shown(kEscapeMenu) && Press(kEscapeMenu, "Options_mc"))
+    if (Shown(kEscapeMenu) && gui::Press(kEscapeMenu, "Options_mc"))
     {
         g_escapeAsked.reset();
     }
@@ -336,7 +281,7 @@ Refusal Open()
     }
     if (Shown(kEscapeMenu))
     {
-        return Press(kEscapeMenu, "Options_mc") ? Refusal::None : Refusal::NotShown;
+        return gui::Press(kEscapeMenu, "Options_mc") ? Refusal::None : Refusal::NotShown;
     }
     const auto mode = CClientExoApp::CurrentMode();
     if (mode != GameMode::Explore && mode != GameMode::Combat)
@@ -479,7 +424,7 @@ Refusal Ok()
     {
         return Refusal::NotShown;
     }
-    return Press(kScreen, "OK_mc") ? Refusal::None : Refusal::NotShown;
+    return gui::Press(kScreen, "OK_mc") ? Refusal::None : Refusal::NotShown;
 }
 
 Refusal Cancel()
@@ -488,7 +433,7 @@ Refusal Cancel()
     {
         return Refusal::NotShown;
     }
-    return Press(kScreen, "Cancel_mc") ? Refusal::None : Refusal::NotShown;
+    return gui::Press(kScreen, "Cancel_mc") ? Refusal::None : Refusal::NotShown;
 }
 
 } // namespace dao::options
