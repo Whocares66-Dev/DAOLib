@@ -25,6 +25,7 @@
 #include "dao/Loot.h"
 
 #include "dao/Data.h"
+#include "dao/Inventory.h"
 #include "dao/Messages.h"
 #include "dao/generated/ScriptApi.h"
 
@@ -79,9 +80,8 @@ Result TakeAll()
     }
     messages::SendText(std::format(L"GUI.SelectedChar.AcquireAllItems {}", *container));
     const auto left = api::GetItemsInInventory(*container, script::constants::GET_ITEMS_OPTION_BACKPACK).Size();
-    const double size = data::Number(L"Party.BackpackSize").value_or(0);
-    const double most = data::Number(L"Party.BackpackMaxSize").value_or(0);
-    if (left != 0 && most > 0 && size >= most)
+    const inventory::Room room = inventory::PackRoom();
+    if (left != 0 && room.most > 0 && room.used >= room.most)
     {
         return Result::BackpackFull;
     }
