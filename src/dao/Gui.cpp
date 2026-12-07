@@ -40,6 +40,7 @@
 #include <array>
 #include <cctype>
 #include <cstddef>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -665,6 +666,59 @@ std::optional<Movie> ScreenMovie(std::wstring_view screen)
         }
     }
     return std::nullopt;
+}
+
+// A clip whose name is unknown is found by its children's names: a container's children are walked
+// by getInstanceAtDepth, as Eluvian's movie tool walks them, the designer's at depths from -16384
+// and the script's from 0. A button's own clip reads as "undefined" (its class's toString), so the
+// walk goes by containers and asks each for the button by name. Read 2026-10-30 for the options
+// screen's buttons (OptionsScreen.cpp), which pressed through it in play the same day.
+std::optional<std::string> FindParentOf(Movie &movie, std::string_view child)
+{
+    constexpr int kPlacedFrom = -16384;
+    constexpr int kPlacedTo = -16000; // the designer's depths in these movies are well within
+    constexpr std::size_t kMostContainers = 400;
+    std::deque<std::string> containers{"_level0"};
+    for (std::size_t looked = 0; !containers.empty() && looked < kMostContainers; ++looked)
+    {
+        std::string container = std::move(containers.front());
+        containers.pop_front();
+        if (movie.IsAvailable((container + "." + std::string(child)).c_str()))
+        {
+            return container;
+        }
+        const std::string at = container + ".getInstanceAtDepth";
+        const auto add = [&](int depth) {
+            const Value args[] = {Value::Number(depth)};
+            const auto answer = movie.Call(at.c_str(), args);
+            if (answer && answer->type == Value::Type::String && answer->text.starts_with("_level0."))
+            {
+                containers.push_back(answer->text);
+            }
+        };
+        for (int depth = kPlacedFrom; depth < kPlacedTo; ++depth)
+        {
+            add(depth);
+        }
+        const auto next = movie.Call((container + ".getNextHighestDepth").c_str());
+        const int highest = next && next->type == Value::Type::Number ? static_cast<int>(next->number) : 0;
+        for (int depth = 0; depth < highest; ++depth)
+        {
+            add(depth);
+        }
+    }
+    return std::nullopt;
+}
+
+bool Press(std::wstring_view screen, std::string_view button)
+{
+    auto movie = ScreenMovie(screen);
+    if (!movie)
+    {
+        return false;
+    }
+    const auto parent = FindParentOf(*movie, button);
+    return parent && movie->Invoke((*parent + "." + std::string(button) + ".SimulateButtonPush").c_str());
 }
 
 // A full-screen GUI is what ToggleFullScreenGUIMessage <name> opens and GUI.HideFullScreenGUI
